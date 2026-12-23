@@ -22,4 +22,5 @@ cp LICENSE "$stage/usr/share/doc/atlas-beta/copyright"
 cp atlas-beta.desktop "$stage/usr/share/applications/"
 printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -Es /usr/share/atlas-beta/main.py "$@"' > "$stage/usr/bin/atlas-beta"
 chmod 755 "$stage/usr/bin/atlas-beta"
+chmod -R u=rwX,go=rX "$stage"
 dpkg-deb --root-owner-group --build "$stage" dist/atlas-beta_0.8.1-beta1_all.deb

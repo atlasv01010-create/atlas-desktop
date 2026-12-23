@@ -1,4 +1,5 @@
 import tempfile
+from types import SimpleNamespace
 from main import *
 from PyQt6.QtWidgets import QTabWidget, QPushButton
 from PyQt6 import sip
@@ -19,6 +20,23 @@ with tempfile.TemporaryDirectory() as folder:
     w.show_whatsapp()
     w.zoom_in()
     assert w.zoom == 110
+    w.prefs.setValue("dusk/idle", 1)
+    w.dusk.sync()
+    w.toggle_privacy()
+    w.dusk.activity = SimpleNamespace(
+        restart=lambda: setattr(w.dusk, "activity", QElapsedTimer())
+        or w.dusk.activity.start(),
+        elapsed=lambda: 600000,
+    )
+    w.toggle_privacy()
+    w.dusk.check_idle()
+    assert w.stack.currentIndex() == 0
+    w.prefs.setValue("broken", "abc")
+    assert read_int(w.prefs, "broken", 18, 0, 75) == 18
+    assert read_int(w.prefs, "missing", 9000, 50, 200) == 200
+    assert is_whatsapp(QUrl("https://web.whatsapp.com/"))
+    assert not is_whatsapp(QUrl("https://web.whatsapp.com.example.com/"))
+    assert not is_whatsapp(QUrl("http://web.whatsapp.com/"))
     d = Settings(w)
     style_settings(d)
     d.show()

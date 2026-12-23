@@ -14,6 +14,14 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import QWidget, QPushButton, QLabel, QCheckBox
 from PyQt6.QtWebEngineCore import QWebEngineScript
+from settings import read_int
+
+
+def sharp_pixmap(widget):
+    ratio = widget.devicePixelRatioF()
+    pix = QPixmap(widget.size() * ratio)
+    pix.setDevicePixelRatio(ratio)
+    return pix
 
 
 class Sleep(QWidget):
@@ -47,7 +55,7 @@ class Sleep(QWidget):
 
     def background(self):
         w, h = self.width(), self.height()
-        pix = QPixmap(self.size())
+        pix = sharp_pixmap(self)
         pix.fill(QColor("#0b0914"))
         p = QPainter(pix)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -104,7 +112,7 @@ class Sleep(QWidget):
         return QPen(QColor("#dacaff"), 3.5 if self.family == "DejaVu Sans" else 1)
 
     def paintEvent(self, event):
-        if self.bg is None:
+        if self.bg is None or self.bg.devicePixelRatio() != self.devicePixelRatioF():
             self.bg = self.background()
         p = QPainter(self)
         p.drawPixmap(0, 0, self.bg)
@@ -219,7 +227,7 @@ def low_power(window):
 
 
 def chat_skin(window):
-    dim = max(0, min(75, window.prefs.value("dusk/dim", 18, type=int))) / 100
+    dim = read_int(window.prefs, "dusk/dim", 18, 0, 75) / 100
     rng = random.Random(307)
     layers = [f"linear-gradient(rgba(5,3,14,{dim}),rgba(5,3,14,{dim}))"]
     for _ in range(26):
@@ -243,8 +251,9 @@ def chat_skin(window):
         css += """
 #app #main#main::before{content:"";position:absolute;right:42px;top:119px;
 width:32px;height:32px;border-radius:50%;pointer-events:none;z-index:-1;
-box-shadow:-8px 6px 0 0 #dfd4ff;animation:atlasFloat 5s ease-in-out infinite alternate}
-@keyframes atlasFloat{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+box-shadow:-8px 6px 0 0 #dfd4ff;animation:atlasFloat 5s steps(4) infinite alternate}
+@keyframes atlasFloat{0%{transform:translateY(-3px)}25%{transform:translateY(-2.1px)}
+50%{transform:translateY(0)}75%{transform:translateY(2.1px)}100%{transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){#app #main#main::before{animation:none}}
 """
     return css
@@ -255,7 +264,7 @@ def glass_mode(window, enabled, live=True):
     signature = (
         enabled,
         window.prefs.value("dusk/moon", True, type=bool),
-        window.prefs.value("dusk/dim", 18, type=int),
+        read_int(window.prefs, "dusk/dim", 18, 0, 75),
     )
     if live and signature == getattr(window, "_skin_cfg", None):
         return
@@ -382,7 +391,6 @@ def midnight(window, live=False):
 
 
 def apply_nebula(window):
-    from PyQt6.QtWidgets import QApplication
     from PyQt6.QtGui import QShortcut, QKeySequence
 
     _mid_apply(window)
@@ -390,14 +398,6 @@ def apply_nebula(window):
     midnight(window)
     window.sleepKey = QShortcut(QKeySequence("Ctrl+Shift+Space"), window)
     window.sleepKey.activated.connect(window.toggle_privacy)
-
-    def away(state):
-        if state != Qt.ApplicationState.ApplicationActive and window.prefs.value(
-            "mid/sleepAway", False, type=bool
-        ):
-            window.stack.setCurrentIndex(1)
-
-    QApplication.instance().applicationStateChanged.connect(away)
 
 
 def style_settings(dialog):
@@ -500,7 +500,7 @@ class NightSky(QWidget):
 
     def stars(self):
         w, h = self.width(), self.height()
-        pix = QPixmap(self.size())
+        pix = sharp_pixmap(self)
         pix.fill(QColor("#0b0914"))
         p = QPainter(pix)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -729,7 +729,7 @@ class DuskSky(NightSky):
 
     def refresh(self):
         w = self.window_ref
-        self.dim = w.prefs.value("dusk/dim", 18, type=int)
+        self.dim = read_int(w.prefs, "dusk/dim", 18, 0, 75)
         self.moon = w.prefs.value("dusk/moon", True, type=bool)
         self.pulse.stop()
         if (
@@ -749,7 +749,11 @@ class DuskSky(NightSky):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        if self.pix is None or self.pix.size() != self.size():
+        if (
+            self.pix is None
+            or self.pix.size() != self.size() * self.devicePixelRatioF()
+            or self.pix.devicePixelRatio() != self.devicePixelRatioF()
+        ):
             self.pix = self.stars()
         p.drawPixmap(0, 0, self.pix)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -837,9 +841,20 @@ class Dusk(QObject):
         w.browser.loadStarted.connect(self.begin_load)
         w.browser.loadProgress.connect(self.progress)
         w.browser.loadFinished.connect(self.loaded)
-        w.stack.currentChanged.connect(self.sync)
+        w.stack.currentChanged.connect(self.switched)
+        QApplication.instance().applicationStateChanged.connect(self.away)
         self.watching = None
         self.sync()
+
+    def switched(self, index):
+        self.activity.restart()
+        self.sync()
+
+    def away(self, state):
+        if state != Qt.ApplicationState.ApplicationActive and self.w.prefs.value(
+            "mid/sleepAway", False, type=bool
+        ):
+            self.w.stack.setCurrentIndex(1)
 
     def begin_load(self):
         self.generation += 1
@@ -896,8 +911,6 @@ class Dusk(QObject):
         w = self.w
         active = w.stack.currentIndex() == 0
         light = low_power(w)
-        if not active:
-            self.activity.restart()
         self.splash.setVisible(active and not self.done)
         if not self.done:
             self.splash.raise_()
@@ -905,7 +918,7 @@ class Dusk(QObject):
             self.splash.pix = None
         if not self.done:
             self.splash.refresh()
-        self.minutes = w.prefs.value("dusk/idle", 0, type=int)
+        self.minutes = read_int(w.prefs, "dusk/idle", 0, 0, 30)
         self.timer.stop()
         monitor = bool(self.minutes and active)
         if monitor != self.watching:
@@ -979,7 +992,7 @@ def style_settings(dialog):
     layout.addWidget(moon)
     dim = QSlider(Qt.Orientation.Horizontal)
     dim.setRange(0, 75)
-    dim.setValue(w.prefs.value("dusk/dim", 18, type=int))
+    dim.setValue(read_int(w.prefs, "dusk/dim", 18, 0, 75))
     label = QLabel()
 
     def describe(value):
@@ -995,7 +1008,7 @@ def style_settings(dialog):
         idle.addItem(
             "Off" if not n else str(n) + (" minute" if n == 1 else " minutes"), n
         )
-    idle.setCurrentIndex(max(0, idle.findData(w.prefs.value("dusk/idle", 0, type=int))))
+    idle.setCurrentIndex(max(0, idle.findData(read_int(w.prefs, "dusk/idle", 0, 0, 30))))
     idle.setStyleSheet(
         "QComboBox{padding:9px;background:#35274f;color:white;border-radius:9px} QAbstractItemView{background:#25193e;color:white;selection-background-color:#744bbd}"
     )

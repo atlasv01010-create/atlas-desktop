@@ -9,6 +9,14 @@ from PyQt6.QtWidgets import (
 )
 
 
+def read_int(prefs, key, default, low, high):
+    try:
+        value = int(prefs.value(key, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(low, min(high, value))
+
+
 class Settings(QDialog):
     def __init__(self, window):
         super().__init__(window)

@@ -39,7 +39,7 @@ The Linux source build has an offline smoke test. The Debian package uses system
 
 Run `python smoke.py` from an activated environment to check the local UI without linking an account. For native test builds, install PyInstaller 6.12 or later in the environment and run `python build.py` on the target OS. The manual GitHub Actions workflow produces test artifacts only. Before distributing bundled builds, check signing, dependency licenses, corresponding source and third-party notices. The Debian package can be rebuilt with `bash package-linux.sh`.
 
-Before promoting the beta, test linking, logout, relaunch, sleep, saving settings, sending, scrolling, media and keyboard shortcuts on each target. Web UI updates can break styling. External navigation is restricted. Calls, downloads and notifications have not been verified. Report problems with OS, version and steps. Never include chats, QR codes, profiles or session files.
+Before promoting the beta, test linking, logout, relaunch, sleep, saving settings, sending, scrolling, media and keyboard shortcuts on each target. Web UI updates can break styling. Links to other sites open in your default browser. Downloads ask where to save. Microphone and camera access is only offered to WhatsApp and asks first. Calls and notifications have not been verified. Report problems with OS, version and steps. Never include chats, QR codes, profiles or session files.
 
 ## Privacy
 
